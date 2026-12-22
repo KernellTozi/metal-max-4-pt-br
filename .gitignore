@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+.venv/
+build/
+dist/
+*.exe
+*.cci
+*.3ds
+*.cia
+*.bcci
+*.sav
+*.bps
+*.zip
+user/

@@ -1,0 +1,410 @@
+"""Interface pública do instalador de Metal Max 4."""
+
+import ctypes
+import os
+from pathlib import Path
+from queue import Empty, Queue
+from threading import Event, Thread
+import tkinter as tk
+from tkinter import filedialog, font, messagebox, ttk
+import webbrowser
+
+from .bcci_setup import ASSETS, EXTENSIONS, GAME, LABELS, Cancelled, KnownDLC, install, read_package, validate_file
+from .appearance import BG, BLUE, BORDER, ERROR, MUTED, NAVY, OK, TEAL, WARNING, WHITE, work_area
+from .windows import launch
+
+
+DESCRIPTIONS = (
+    'Selecione o cartucho original japonês de Metal Max 4 em formato .3ds ou .cci.',
+    'Selecione o arquivo CIA da atualização japonesa 1.1.',
+    'Selecione o arquivo CIA da DLC completa compatível com esta tradução.',
+    'Escolha onde deseja salvar o jogo traduzido e os arquivos necessários.',
+)
+AZAHAR_INFO = (
+    'Metal Max 4 utiliza o jogo base, a atualização 1.1 e os conteúdos adicionais da DLC. A instalação '
+    'separada desses componentes pode apresentar problemas de compatibilidade em determinados emuladores.\n\n'
+    'O Azahar oferece suporte ao formato BCCI, que permite reunir esses componentes em um único arquivo, '
+    'simplificando a organização e a execução do jogo.\n\n'
+    'Além disso, o Azahar é um projeto gratuito, de código aberto e em desenvolvimento ativo, que dá '
+    'continuidade ao trabalho iniciado pelo Citra.\n\n'
+    'Por esses motivos, escolhemos o Azahar como emulador de referência para nossa tradução.\n\n'
+    'Outros emuladores, como Citra e Lemon, não possuem compatibilidade garantida com o método utilizado neste projeto.'
+)
+DLC_INFO = (
+    'Durante o desenvolvimento e os testes da tradução, identificamos problemas nesta versão da DLC, incluindo:\n\n'
+    '• Veículos repetidos ou com informações inválidas.\n'
+    '• Pinturas incompletas.\n'
+    '• Travamentos ao selecionar determinados personagens.\n'
+    '• Lentidão excessiva em algumas lojas.\n'
+    '• Conteúdos ausentes ou inconsistentes.\n\n'
+    'Esses problemas pertencem à versão da DLC utilizada e não são causados pela tradução.\n\n'
+    'Por esse motivo, nossa tradução utiliza como referência a edição Archive de 532 conteúdos, validada '
+    'durante os testes da campanha.\n\nSelecione uma cópia compatível para continuar.'
+)
+
+
+def new_root():
+    ctypes.windll.shcore.SetProcessDpiAwareness(1)
+    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('KernellTozi.MM4PTBR.Instalador')
+    register = ctypes.windll.gdi32.AddFontResourceExW
+    register.argtypes = [ctypes.c_wchar_p, ctypes.c_uint, ctypes.c_void_p]
+    for name in ('Cabin-Medium.ttf', 'Cabin-Bold.ttf'):
+        register(str(ASSETS / name), 0x10, None)
+    return tk.Tk()
+
+
+class BCCIWindow:
+    def __init__(self, root, package_dir):
+        self.root, self.package_dir = root, package_dir
+        self.events, self.cancel = Queue(), Event()
+        self.running = self.closing = False
+        self.result = None
+        self.files = [tk.StringVar() for _ in LABELS]
+        self.validation = [None] * 3
+        self.tokens = [Event() for _ in LABELS]
+        self.destination = tk.StringVar(value=str(Path.home() / 'Metal Max 4 PT-BR'))
+        self.mode = tk.StringVar(value='full')
+        self.status = tk.StringVar(value='Selecione os arquivos originais para começar.')
+        self.controls, self.messages, self.badges, self.errors = [], [], [], []
+        self.info_dlc = None
+        self.family = 'Cabin' if 'Cabin' in font.families(root) else 'Segoe UI'
+        try:
+            self.manifest, _ = read_package(package_dir)
+        except (ValueError, OSError) as exc:
+            self.manifest = None
+            self.status.set(str(exc))
+
+        root.title('Metal Max 4 — Instalador PT-BR')
+        root.configure(bg=BG)
+        root.iconbitmap(default=str(ASSETS / 'tanque.ico'))
+        root.protocol('WM_DELETE_WINDOW', self.close)
+        style = ttk.Style(root)
+        style.theme_use('clam')
+        style.configure('.', font=(self.family, 10), foreground=NAVY, background=WHITE)
+        style.configure('TButton', padding=(12, 6), bordercolor=BORDER, lightcolor=WHITE, darkcolor=WHITE)
+        style.map('TButton', background=[('active', WHITE), ('pressed', WHITE)],
+                  bordercolor=[('focus', BLUE), ('active', BLUE)])
+        style.configure('Primary.TButton', background=BLUE, foreground=WHITE, padding=(17, 8),
+                        font=(self.family, 11, 'bold'), lightcolor=BLUE, darkcolor=BLUE)
+        style.map('Primary.TButton', background=[('disabled', '#DFE9F2'), ('active', BLUE), ('pressed', BLUE)],
+                  foreground=[('disabled', MUTED)], bordercolor=[('focus', TEAL)])
+        style.configure('Info.TButton', padding=(13, 8), font=(self.family, 11, 'bold'), foreground=BLUE)
+        style.configure('Horizontal.TProgressbar', background=TEAL, troughcolor='#DFE9F2')
+        style.configure('TEntry', fieldbackground=WHITE)
+        style.map('TEntry', fieldbackground=[('readonly', WHITE)])
+
+        page = tk.Frame(root, bg=BG, padx=20, pady=14)
+        page.pack(fill='both', expand=True)
+        header = tk.Frame(page, bg=BG)
+        header.pack(fill='x', pady=(0, 9))
+        shape = (ASSETS / 'mascote.txt').read_text(encoding='utf-8').splitlines()
+        icon = tk.PhotoImage(width=len(shape[0]), height=len(shape))
+        for row, line in enumerate(shape):
+            for col, cell in enumerate(line):
+                if cell == '#':
+                    icon.put(TEAL, (col, row))
+        self.mascot = icon.zoom(2, 2)
+        ttk.Button(header, text='Por que escolhemos o Azahar?', style='Info.TButton',
+                   command=lambda: self.show_info('Por que escolhemos o Azahar?', AZAHAR_INFO, website=True)).pack(side='right')
+        tk.Label(header, image=self.mascot, bg=BG).pack(side='left', padx=(0, 9))
+        self.label(header, 'Metal Max 4', 21, True, bg=BG).pack(anchor='w')
+        self.label(header, 'Instalador da tradução PT-BR', 11, bg=BG).pack(anchor='w')
+
+        footer = tk.Frame(page, bg=BG)
+        footer.pack(fill='x', side='bottom', pady=(8, 0))
+        self.label(footer, '', bg=BG, textvariable=self.status, wraplength=685).pack(fill='x')
+        self.progress = ttk.Progressbar(footer, maximum=100, mode='determinate')
+        self.progress.pack(fill='x', pady=(4, 7))
+        row = tk.Frame(footer, bg=BG)
+        row.pack(fill='x')
+        self.label(row, 'Kernell Tozi — 2026', 9, bg=BG).pack(side='left')
+        self.go = ttk.Button(row, text='Continuar', style='Primary.TButton', command=self.start)
+        self.go.pack(side='right')
+        self.stop = ttk.Button(row, text='Cancelar', command=self.cancel_build)
+        self.open_output = ttk.Button(row, text='Abrir pasta', command=self.show_output)
+        self.open_output.pack(side='right', padx=(0, 7))
+        self.open_output.state(['disabled'])
+        self.open_emulator = ttk.Button(row, text='Abrir jogo', command=self.start_emulator)
+
+        # Fixed footer remains accessible if DPI or a smaller display requires scrolling.
+        body = tk.Frame(page, bg=BG)
+        body.pack(fill='both', expand=True)
+        self.canvas = tk.Canvas(body, bd=0, highlightthickness=0, bg=BG)
+        self.scroll = ttk.Scrollbar(body, orient='vertical', command=self.canvas.yview)
+        self.canvas.configure(yscrollcommand=self.scroll.set)
+        self.canvas.pack(side='left', fill='both', expand=True)
+        content = tk.Frame(self.canvas, bg=BG)
+        content_window = self.canvas.create_window(0, 0, window=content, anchor='nw')
+        self.canvas.bind('<Configure>', lambda event: self.canvas.itemconfigure(content_window, width=event.width))
+        content.bind('<Configure>', lambda _: self.sync_scroll(content))
+        self.canvas.bind_all('<MouseWheel>', lambda e: self.canvas.yview_scroll(-int(e.delta / 120), 'units'))
+        fields = tk.Frame(content, bg=WHITE, padx=12, pady=7, highlightbackground=BORDER, highlightthickness=1)
+        fields.pack(fill='x')
+        for i, value in enumerate((*self.files, self.destination)):
+            self.field(fields, i, value)
+
+        modes = tk.Frame(content, bg=WHITE, padx=12, pady=6, highlightbackground=BORDER, highlightthickness=1)
+        modes.pack(fill='x', pady=(7, 0))
+        self.radio(modes, 'full', 'Instalação completa para Windows (recomendado)',
+                   'Baixa o Azahar oficial, configura a tradução e cria um atalho na área de trabalho.')
+        self.radio(modes, 'bundle', 'Gerar apenas o jogo traduzido (.bcci)',
+                   'Exige Azahar 2127.0 ou superior. Leve também a pasta de camadas do Update e da DLC. '
+                   'Consulte as instruções geradas para transferir a instalação para outra plataforma.')
+        self.destination.trace_add('write', lambda *_: self.refresh())
+        self.mode.trace_add('write', lambda *_: self.refresh())
+        self.refresh()
+        root.after(50, self.poll)
+        root.update_idletasks()
+        left, top, right, bottom = work_area(root)
+        width = min(right-left-18, max(775, header.winfo_reqwidth()+48))
+        height = min(bottom-top-42, max(595, content.winfo_reqheight()+header.winfo_reqheight()+footer.winfo_reqheight()+48))
+        root.minsize(min(width, 650), min(height, 470))
+        root.geometry(f'{width}x{height}+{left+(right-left-width)//2}+{top+(bottom-top-height)//2}')
+
+    def sync_scroll(self, content):
+        self.canvas.configure(scrollregion=self.canvas.bbox('all'))
+        if content.winfo_reqheight() > self.canvas.winfo_height():
+            self.scroll.pack(side='right', fill='y')
+        else:
+            self.scroll.pack_forget()
+            self.canvas.yview_moveto(0)
+
+    def label(self, parent, text, size=10, bold=False, *, bg=WHITE, fg=NAVY, **options):
+        return tk.Label(parent, text=text, bg=bg, fg=fg, font=(self.family, size, 'bold' if bold else 'normal'),
+                        anchor='w', justify='left', **options)
+
+    def field(self, parent, index, value):
+        section = tk.Frame(parent, bg=WHITE)
+        section.pack(fill='x', pady=2)
+        head = tk.Frame(section, bg=WHITE)
+        head.pack(fill='x')
+        self.label(head, (*LABELS, 'Pasta de destino')[index], 11, True).pack(side='left')
+        if index < 3:
+            badge = self.label(head, 'Aguardando arquivo.', 10, fg=MUTED)
+            badge.pack(side='right')
+            self.badges.append(badge)
+        self.label(section, DESCRIPTIONS[index], 9, fg=MUTED).pack(fill='x')
+        row = tk.Frame(section, bg=WHITE)
+        row.pack(fill='x')
+        button = ttk.Button(row, text='Escolher…', command=lambda: self.choose(index))
+        button.pack(side='right', padx=(7, 0))
+        entry = ttk.Entry(row, textvariable=value, state='readonly')
+        entry.pack(side='left', fill='x', expand=True)
+        self.controls.append(button)
+        if index < 3:
+            message = tk.Frame(section, bg=WHITE)
+            self.messages.append(message)
+            error = self.label(message, '', 9, fg=ERROR, wraplength=580)
+            error.pack(side='left', fill='x', expand=True)
+            self.errors.append(error)
+            if index == 2:
+                self.info_dlc = ttk.Button(message, text='Mais informações',
+                                          command=lambda: self.show_info('Por que esta DLC não é compatível?', DLC_INFO))
+
+    def radio(self, parent, value, title, description):
+        widget = ttk.Radiobutton(parent, text=title, value=value, variable=self.mode)
+        widget.pack(anchor='w')
+        self.controls.append(widget)
+        text = self.label(parent, description, 9, fg=MUTED, wraplength=680)
+        text.pack(fill='x', padx=(21, 0), pady=(0, 4))
+        text.bind('<Configure>', lambda e: text.configure(wraplength=e.width-3))
+
+    def show_info(self, title, text, *, website=False):
+        popup = tk.Toplevel(self.root)
+        popup.title(title)
+        popup.transient(self.root)
+        popup.configure(bg=WHITE, padx=18, pady=13)
+        popup.grab_set()
+        self.label(popup, title, 14, True).pack(fill='x', pady=(0, 8))
+        self.label(popup, text, wraplength=490).pack(fill='both', expand=True)
+        if website:
+            ttk.Button(popup, text='https://azahar-emu.org/', command=lambda: webbrowser.open('https://azahar-emu.org/')).pack(anchor='w', pady=7)
+        ttk.Button(popup, text='Fechar', command=popup.destroy).pack(anchor='e', pady=(8, 0))
+        popup.bind('<Escape>', lambda _: popup.destroy())
+
+    def choose(self, index):
+        if index == 3:
+            path = filedialog.askdirectory(parent=self.root, mustexist=True)
+            if path:
+                folder = Path(path)
+                if not (folder / GAME).is_file():
+                    folder /= 'Metal Max 4 PT-BR'
+                self.destination.set(str(folder))
+        else:
+            path = filedialog.askopenfilename(parent=self.root, filetypes=[
+                (LABELS[index], ' '.join('*' + suffix for suffix in EXTENSIONS[index])), ('Todos os arquivos', '*')])
+            if path:
+                self.select_file(index, Path(path))
+
+    def select_file(self, index, path):
+        self.tokens[index].set()
+        token = self.tokens[index] = Event()
+        self.files[index].set(str(path))
+        self.update_validation(index, 'checking', '')
+        Thread(target=self.check_file, args=(index, path, token), daemon=True).start()
+
+    def check_file(self, index, path, token):
+        def check():
+            if token.is_set():
+                raise Cancelled
+        try:
+            if self.manifest is None:
+                raise ValueError('Os recursos da tradução estão ausentes ou foram modificados.')
+            validate_file(index, path, self.manifest, check)
+        except Cancelled:
+            return
+        except KnownDLC as exc:
+            state, detail = 'known', str(exc)
+        except (ValueError, OSError) as exc:
+            state, detail = 'invalid', str(exc)
+        else:
+            state, detail = 'valid', ''
+        self.events.put(('validation', (index, token, state, detail)))
+
+    def update_validation(self, index, state, detail):
+        self.validation[index] = state
+        title, color = {
+            'checking': ('Verificando...', MUTED), 'valid': ('✓ Arquivo válido.', OK),
+            'invalid': ('✗ Arquivo incompatível.', ERROR), 'known': ('✗ DLC incompatível — problemas conhecidos', WARNING),
+        }[state]
+        self.badges[index].configure(text=title, fg=color)
+        self.errors[index].configure(text=detail)
+        if detail:
+            self.messages[index].pack(fill='x')
+        else:
+            self.messages[index].pack_forget()
+        if index == 2:
+            if state == 'known':
+                self.info_dlc.pack(side='right', padx=(8, 0))
+            else:
+                self.info_dlc.pack_forget()
+        self.refresh()
+
+    def refresh(self):
+        text = self.destination.get().strip()
+        target = Path(text)
+        self.resume = bool(text and not self.result and self.mode.get() == 'full' and (target / GAME).is_file())
+        ready = bool(self.manifest and text and (self.resume or
+                     (target.parent.is_dir() and not target.exists() and self.validation == ['valid'] * 3)))
+        # A selected, explicitly incompatible file always blocks a fresh install or a resume.
+        if any(state in ('checking', 'known', 'invalid') for state in self.validation):
+            ready = False
+        title = 'Concluir' if self.result else ('Retomar instalação' if self.resume else
+                ('Instalar' if self.mode.get() == 'full' else 'Gerar BCCI'))
+        self.go.configure(text=title)
+        self.go.state(['!disabled'] if not self.running and (ready or self.result) else ['disabled'])
+
+    def start(self):
+        if self.result:
+            self.close()
+            return
+        if self.running or self.go.instate(['disabled']):
+            return
+        self.running = True
+        self.cancel.clear()
+        for widget in self.controls:
+            widget.state(['disabled'])
+        self.open_output.state(['disabled'])
+        self.stop.pack(side='right', padx=(0, 7))
+        self.stop.state(['!disabled'])
+        self.refresh()
+        files = tuple(Path(v.get()) for v in self.files)
+        target = Path(self.destination.get())
+        Thread(target=self.worker, args=(files, target, self.mode.get() == 'full', self.resume), daemon=True).start()
+
+    def worker(self, files, target, full, resume):
+        previous = -1
+
+        def emit(message):
+            nonlocal previous
+            previous = -1
+            self.events.put(('stage', message))
+
+        def progress(done, total):
+            nonlocal previous
+            percent = min(100, 100 * done // total)
+            if percent != previous:
+                self.events.put(('progress', percent))
+                previous = percent
+
+        try:
+            result = install(self.package_dir, files, target, full=full, resume=resume,
+                             emit=emit, progress=progress, cancelled=self.cancel.is_set)
+        except (ValueError, OSError, Cancelled) as exc:
+            self.events.put(('finished', (None, str(exc))))
+        else:
+            self.events.put(('finished', (result, '')))
+
+    def poll(self):
+        try:
+            while True:
+                event, value = self.events.get_nowait()
+                if event == 'validation':
+                    index, token, state, detail = value
+                    if token is self.tokens[index]:
+                        self.update_validation(index, state, detail)
+                elif event == 'stage':
+                    self.progress.stop()
+                    self.progress.configure(mode='indeterminate')
+                    self.progress.start(14)
+                    self.stage = value
+                    self.status.set(value)
+                elif event == 'progress':
+                    self.progress.stop()
+                    self.progress.configure(mode='determinate', value=value)
+                    self.status.set(f'{self.stage} {value}%')
+                elif self.finish(*value):
+                    return
+        except Empty:
+            pass
+        self.root.after(50, self.poll)
+
+    def finish(self, result, error):
+        self.running = False
+        self.progress.stop()
+        self.progress.configure(mode='determinate', value=100 if result else 0)
+        self.stop.pack_forget()
+        if self.closing:
+            self.root.destroy()
+            return True
+        self.result = result
+        if result:
+            self.open_output.state(['!disabled'])
+            if result[1]:
+                self.open_emulator.pack(side='right', padx=(0, 7))
+                self.status.set('Instalação concluída!')
+            else:
+                self.status.set('Jogo traduzido e camadas exportados. Consulte o guia na pasta de destino.')
+        else:
+            folder = Path(self.destination.get())
+            if (folder / GAME).is_file():
+                error += ' O jogo foi preservado. Use Retomar instalação para continuar.'
+                self.open_output.state(['!disabled'])
+            self.status.set(error)
+            for widget in self.controls:
+                widget.state(['!disabled'])
+        self.refresh()
+        return False
+
+    def cancel_build(self):
+        self.cancel.set()
+        self.stop.state(['disabled'])
+        self.status.set('Cancelando a operação...')
+
+    def show_output(self):
+        os.startfile(self.result[0] if self.result else self.destination.get())
+
+    def start_emulator(self):
+        try:
+            launch(self.result[1], self.result[0] / GAME)
+        except OSError as exc:
+            messagebox.showerror('Azahar', f'Não foi possível iniciar o Azahar.\n{exc}', parent=self.root)
+
+    def close(self):
+        if self.running:
+            self.closing = True
+            self.cancel_build()
+        else:
+            for token in self.tokens:
+                token.set()
+            self.root.destroy()
