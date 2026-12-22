@@ -12,7 +12,7 @@ Use Windows x64 e tenha estes três arquivos japoneses originais.
 
 1. Cartucho de Metal Max 4 em formato `.3ds` ou `.cci`.
 2. Update japonês 1.1 em formato `.cia`.
-3. DLC Archive japonesa de 532 conteúdos em formato `.cia`, com 41.312.960 bytes e CRC32 `4CC46852`.
+3. DLC do Internet Archive japonesa de 532 conteúdos em formato `.cia`, com 41.312.960 bytes e CRC32 `4CC46852`.
 
 Abra o instalador, selecione os três arquivos e escolha a pasta de destino. A **instalação completa para Windows** baixa o Azahar oficial, configura um perfil portátil e cria o atalho **Metal Max 4 — PT-BR**. O modo **Gerar apenas o jogo traduzido (.bcci)** funciona offline e exporta também as camadas de tradução do Update e da DLC.
 
