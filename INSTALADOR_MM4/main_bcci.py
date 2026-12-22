@@ -42,7 +42,7 @@ def diagnose_interface(package, args):
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument('--diagnostico', choices=('interface', 'instalar', 'retomar'))
-    parser.add_argument('--modo', choices=('bundle', 'full'), default='bundle')
+    parser.add_argument('--modo', choices=('bundle', 'full'))
     for name in ('rom', 'update', 'dlc', 'saida', 'relatorio', 'desktop', 'pacotes'):
         parser.add_argument('--' + name, type=Path)
     args = parser.parse_args()
@@ -62,7 +62,8 @@ def main():
                 if not args.saida or (not resume and not all(source)):
                     raise ValueError('Informe o destino e, para uma nova instalação, os três originais.')
                 steps = report['etapas'] = []
-                result = install(package, source, args.saida, full=resume or args.modo == 'full',
+                full = args.modo == 'full' if args.modo else resume
+                result = install(package, source, args.saida, full=full,
                                  resume=resume, desktop=args.desktop, emit=steps.append)
                 report['saida'], report['azahar'], report['atalho'] = (str(p) if p else None for p in result)
         except (ValueError, OSError, Cancelled) as exc:

@@ -14,7 +14,7 @@ try {
       --paths $scripts --icon (Join-Path $assets 'tanque.ico') `
       --add-data "$assets;mm4_installer/assets" `
       --add-data "$patches/MetalMax4_BCCI_R32.bps;traducao" `
-      --add-data "$patches/MetalMax4_BCCI_R32_Camadas.zip;traducao" `
+      --add-data "$patches/MetalMax4_BCCI_R32_Camadas_v1.0.1.zip;traducao" `
       --add-data "$patches/licencas;traducao/licencas" main_bcci.py
     if ($LASTEXITCODE -ne 0) { throw "PyInstaller terminou com código $LASTEXITCODE" }
 } finally {

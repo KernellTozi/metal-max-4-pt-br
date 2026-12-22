@@ -4,7 +4,9 @@ Tradução independente de **Metal Max 4: Gekkō no Diva** para português brasi
 
 ## Download
 
-**[Baixar o instalador v1.0](https://github.com/KernellTozi/metal-max-4-pt-br/releases/download/v1.0.0/Instalador_MetalMax4_PTBR_BCCI.exe)** · [Arquivos da versão](https://github.com/KernellTozi/metal-max-4-pt-br/releases/tag/v1.0.0)
+**[Baixar o instalador v1.0.1](https://github.com/KernellTozi/metal-max-4-pt-br/releases/download/v1.0.1/Instalador_MetalMax4_PTBR_BCCI.exe)** · [Arquivos da versão](https://github.com/KernellTozi/metal-max-4-pt-br/releases/tag/v1.0.1)
+
+A v1.0.1 corrige o avanço involuntário de avisos como os de baús, itens, subidas de nível e resultados de batalha.
 
 ## Instalação
 
@@ -15,6 +17,8 @@ Use Windows x64 e tenha estes três arquivos japoneses originais.
 3. DLC do Internet Archive japonesa de 532 conteúdos em formato `.cia`, com 41.312.960 bytes e CRC32 `4CC46852`.
 
 Abra o instalador, selecione os três arquivos e escolha a pasta de destino. A **instalação completa para Windows** baixa o Azahar oficial, configura um perfil portátil e cria o atalho **Metal Max 4 — PT-BR**. O modo **Gerar apenas o jogo traduzido (.bcci)** funciona offline e exporta também as camadas de tradução do Update e da DLC.
+
+Para atualizar uma instalação oficial da v1.0, feche o Azahar, selecione a pasta que já contém o BCCI e clique em **Atualizar ou retomar**. A atualização reaproveita o jogo e os saves existentes.
 
 O BCCI exige Azahar 2127.0 ou superior. A versão 1.0 foi validada no Azahar 2127.0.1 para Windows x64. Ao transferir o jogo, mantenha as camadas de tradução junto do BCCI e siga o guia para o perfil de destino. [Guia completo](docs/INSTALACAO.md)
 

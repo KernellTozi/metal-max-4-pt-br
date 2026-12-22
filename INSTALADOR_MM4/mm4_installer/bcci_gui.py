@@ -9,7 +9,9 @@ import tkinter as tk
 from tkinter import filedialog, font, messagebox, ttk
 import webbrowser
 
-from .bcci_setup import ASSETS, EXTENSIONS, GAME, LABELS, Cancelled, KnownDLC, install, read_package, validate_file
+from .bcci_setup import (
+    ASSETS, EXTENSIONS, GAME, LABELS, PUBLIC_VERSION, Cancelled, KnownDLC, install, read_package, validate_file,
+)
 from .appearance import BG, BLUE, BORDER, ERROR, MUTED, NAVY, OK, TEAL, WARNING, WHITE, work_area
 from .windows import launch
 
@@ -108,7 +110,7 @@ class BCCIWindow:
                    command=lambda: self.show_info('Por que escolhemos o Azahar?', AZAHAR_INFO, website=True)).pack(side='right')
         tk.Label(header, image=self.mascot, bg=BG).pack(side='left', padx=(0, 9))
         self.label(header, 'Metal Max 4', 21, True, bg=BG).pack(anchor='w')
-        self.label(header, 'Instalador da tradução PT-BR', 11, bg=BG).pack(anchor='w')
+        self.label(header, f'Instalador da tradução PT-BR v{PUBLIC_VERSION}', 11, bg=BG).pack(anchor='w')
 
         footer = tk.Frame(page, bg=BG)
         footer.pack(fill='x', side='bottom', pady=(8, 0))
@@ -283,13 +285,13 @@ class BCCIWindow:
     def refresh(self):
         text = self.destination.get().strip()
         target = Path(text)
-        self.resume = bool(text and not self.result and self.mode.get() == 'full' and (target / GAME).is_file())
+        self.resume = bool(text and not self.result and (target / GAME).is_file())
         ready = bool(self.manifest and text and (self.resume or
                      (target.parent.is_dir() and not target.exists() and self.validation == ['valid'] * 3)))
         # A selected, explicitly incompatible file always blocks a fresh install or a resume.
         if any(state in ('checking', 'known', 'invalid') for state in self.validation):
             ready = False
-        title = 'Concluir' if self.result else ('Retomar instalação' if self.resume else
+        title = 'Concluir' if self.result else ('Atualizar ou retomar' if self.resume else
                 ('Instalar' if self.mode.get() == 'full' else 'Gerar BCCI'))
         self.go.configure(text=title)
         self.go.state(['!disabled'] if not self.running and (ready or self.result) else ['disabled'])
@@ -378,7 +380,7 @@ class BCCIWindow:
         else:
             folder = Path(self.destination.get())
             if (folder / GAME).is_file():
-                error += ' O jogo foi preservado. Use Retomar instalação para continuar.'
+                error += ' O jogo foi preservado. Use Atualizar ou retomar para continuar.'
                 self.open_output.state(['!disabled'])
             self.status.set(error)
             for widget in self.controls:

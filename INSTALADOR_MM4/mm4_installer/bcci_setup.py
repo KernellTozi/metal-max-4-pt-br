@@ -15,8 +15,11 @@ from .azahar import PUBLIC_SHA256, PUBLIC_TAG, fetch_portable
 from .windows import desktop_path, rom_icon, write_shortcut
 
 
-ARCHIVE = 'MetalMax4_BCCI_R32_Camadas.zip'
-ARCHIVE_SHA256 = '800f40af10e8f140880ab04c2d0f3ece590d32e5763aef984c8093d83bbc3aad'
+PUBLIC_VERSION = '1.0.1'
+ARCHIVE = 'MetalMax4_BCCI_R32_Camadas_v1.0.1.zip'
+ARCHIVE_SHA256 = '6c90f4a82b6546addf08cdf408a11a97240d1e185bde1b1208e97e08ff7cf6d2'
+CODE_LAYER = 'load/mods/00040000000AFD00/exefs/code.bps'
+CODE_SHA256_V1 = '2d85b2ad9342a320d9759664f76d56896dae66059cd966098c205102c3309b89'
 GAME = 'Metal Max 4 PT-BR.bcci'
 ICON = 'Metal Max 4.ico'
 ASSETS = Path(__file__).with_name('assets')
@@ -97,8 +100,45 @@ def check_output(destination, manifest, check, progress):
     romfs = profile / 'load/mods/00040000000AFD00/romfs'
     translations.update({romfs.joinpath(*layer_path(name)): row['destino']
                          for name, row in manifest['update_recursos'].items()})
+    code = profile / CODE_LAYER
+    code_digest = translations.pop(code)
     if any(not path.is_file() or checksum(path, check) != digest for path, digest in translations.items()):
         raise ValueError('A pasta existente não contém todos os recursos de tradução esperados. Escolha um novo destino.')
+    code_paths = [code]
+    portable = destination / AZAHAR_EXE
+    if (destination / 'Azahar').exists():
+        if not portable.is_file() or checksum(portable, check) != AZAHAR_EXE_SHA256:
+            raise ValueError('O Azahar existente difere da instalação portátil compatível.')
+        code_paths.append(portable.parent / 'user' / CODE_LAYER)
+    pending = []
+    for path in code_paths:
+        if not path.is_file() or path.resolve() != path:
+            raise ValueError('A camada de código esperada não está disponível no perfil selecionado.')
+        digest = checksum(path, check)
+        if digest == CODE_SHA256_V1:
+            pending.append(path)
+        elif digest != code_digest:
+            raise ValueError('A camada de código do perfil foi modificada. Use uma instalação oficial em uma pasta nova.')
+    return pending
+
+
+def update_code_layers(paths, data, expected, check, emit):
+    if not paths:
+        return
+    emit('Atualizando a camada de mensagens...')
+    with ZipFile(BytesIO(data)) as archive:
+        replacement = archive.read(CODE_LAYER)
+    if sha256(replacement).hexdigest() != expected:
+        raise ValueError('A correção das mensagens diverge do pacote esperado.')
+    for path in paths:
+        with TemporaryDirectory(dir=path.parent, prefix='.mm4-') as directory:
+            staged = Path(directory) / path.name
+            staged.write_bytes(replacement)
+            digest = checksum(path, check)
+            if digest == CODE_SHA256_V1:
+                staged.replace(path)
+            elif digest != expected:
+                raise ValueError('A camada de código mudou durante a atualização. Confira o perfil.')
 
 
 def build_game(package_dir, files, destination, manifest, data, check, emit, progress):
@@ -160,7 +200,7 @@ def build_game(package_dir, files, destination, manifest, data, check, emit, pro
 def write_instructions(folder):
     loads = 'A tradução do Update e da DLC está em user/load/mods. Copie essas duas pastas de Title ID para load/mods na pasta de dados do Azahar da plataforma, mantendo romfs, exefs e romfs_ext. Preserve seus mods existentes e confira conflitos.\n'
     (folder / 'LEIA-ME.txt').write_text(
-        f'Metal Max 4 — PT-BR\n\n'
+        f'Metal Max 4 - PT-BR v{PUBLIC_VERSION}\n\n'
         f'Jogo: {GAME}\n'
         'Requisito: Azahar 2127.0 ou superior com suporte a BCCI. No Windows, foi validado com o Azahar 2127.0.1.\n\n'
         'Windows, instalação completa: abra o atalho Metal Max 4 — PT-BR na área de trabalho. '
@@ -182,10 +222,9 @@ def install(package_dir, files, destination, *, full=False, resume=False, deskto
     check()
     manifest, data = read_package(package_dir)
     if resume:
-        if not full:
-            raise ValueError('A retomada se aplica à instalação completa para Windows.')
         emit('Verificando o jogo traduzido já gerado...')
-        check_output(destination, manifest, check, lambda n: progress(n, manifest['bcci_ptbr']['bytes']))
+        pending = check_output(destination, manifest, check, lambda n: progress(n, manifest['bcci_ptbr']['bytes']))
+        update_code_layers(pending, data, manifest['camadas'][CODE_LAYER], check, emit)
     else:
         if destination.exists() or not destination.parent.is_dir():
             raise ValueError('Escolha uma pasta nova dentro de um local existente.')
