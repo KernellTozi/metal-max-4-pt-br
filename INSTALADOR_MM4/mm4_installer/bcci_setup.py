@@ -12,10 +12,11 @@ from mm4_aplicar_bcci_ptbr import layer_path, layers
 from mm4_bcci_patch import Bundle, MEMBERS, apply, fingerprint
 
 from .azahar import PUBLIC_SHA256, PUBLIC_TAG, fetch_portable
+from . import base_setup
 from .windows import desktop_path, rom_icon, write_shortcut
 
 
-PUBLIC_VERSION = '1.0.1'
+PUBLIC_VERSION = '1.1.0'
 ARCHIVE = 'MetalMax4_BCCI_R32_Camadas_v1.0.1.zip'
 ARCHIVE_SHA256 = '6c90f4a82b6546addf08cdf408a11a97240d1e185bde1b1208e97e08ff7cf6d2'
 CODE_LAYER = 'load/mods/00040000000AFD00/exefs/code.bps'
@@ -141,6 +142,28 @@ def update_code_layers(paths, data, expected, check, emit):
                 raise ValueError('A camada de código mudou durante a atualização. Confira o perfil.')
 
 
+def prepare_profile(stage):
+    profile = stage / 'user'
+    config = profile / 'config'
+    config.mkdir(parents=True)
+    (config / 'qt-config.ini').write_text(
+        '[UI]\ncheck_for_update_on_start=false\ncheck_for_update_on_start\\default=false\n'
+        '[Miscellaneous]\nlog_filter=*:Info Service.AM:Debug Service.FS:Debug Loader:Debug\n'
+        'log_filter\\default=false\n', encoding='ascii')
+    return profile
+
+
+def prepare_delivery(stage, package_dir, rom, *, base=False):
+    try:
+        icon = rom_icon(rom)
+    except (OSError, ValueError):
+        icon = (ASSETS / 'tanque.ico').read_bytes()
+    (stage / ICON).write_bytes(icon)
+    write_instructions(stage, base=base)
+    if (notices := package_dir / 'licencas').is_dir():
+        copytree(notices, stage / 'licencas')
+
+
 def build_game(package_dir, files, destination, manifest, data, check, emit, progress):
     patch = package_dir / manifest['patch']['nome']
     if not patch.is_file():
@@ -177,27 +200,46 @@ def build_game(package_dir, files, destination, manifest, data, check, emit, pro
             if result != translated['sha256'] or checksum(
                     stage / GAME, check, lambda n: progress(n, translated['bytes'])) != translated['sha256']:
                 raise ValueError('O jogo traduzido diverge do SHA-256 esperado.')
-            profile = stage / 'user'
-            config = profile / 'config'
-            config.mkdir(parents=True)
-            (config / 'qt-config.ini').write_text(
-                '[UI]\ncheck_for_update_on_start=false\ncheck_for_update_on_start\\default=false\n'
-                '[Miscellaneous]\nlog_filter=*:Info Service.AM:Debug Service.FS:Debug Loader:Debug\n'
-                'log_filter\\default=false\n', encoding='ascii')
+            profile = prepare_profile(stage)
             layers(manifest, profile, original, package, check=check)
-        try:
-            icon = rom_icon(files[0])
-        except (OSError, ValueError):
-            icon = (ASSETS / 'tanque.ico').read_bytes()
-        (stage / ICON).write_bytes(icon)
-        write_instructions(stage)
-        if (notices := package_dir / 'licencas').is_dir():
-            copytree(notices, stage / 'licencas')
+        prepare_delivery(stage, package_dir, files[0])
         check()
         stage.rename(destination)
 
 
-def write_instructions(folder):
+def verify_base(destination, check, progress):
+    game = destination / base_setup.GAME
+    expected = base_setup.specification()['saida']
+    if (not game.is_file() or game.stat().st_size != expected['bytes']
+            or checksum(game, check, lambda n: progress(n, expected['bytes'])) != expected['sha256']):
+        raise ValueError('Não foi encontrado o jogo base traduzido nessa pasta.')
+
+
+def build_base(package_dir, rom, destination, manifest, check, emit, progress):
+    needed = base_setup.specification()['saida']['bytes']
+    if disk_usage(destination.parent).free < needed + (32 << 20):
+        raise ValueError('Espaço insuficiente. Libere pelo menos 1,1 GB para o jogo base.')
+    with TemporaryDirectory(dir=destination.parent, prefix='.mm4-base-') as temp:
+        stage = Path(temp) / 'resultado'
+        stage.mkdir()
+        base_setup.apply_rom(package_dir, rom, stage / base_setup.GAME, manifest, check, emit, progress)
+        emit('Verificando a integridade do jogo traduzido...')
+        verify_base(stage, check, progress)
+        prepare_profile(stage)
+        prepare_delivery(stage, package_dir, rom, base=True)
+        check()
+        stage.rename(destination)
+
+
+def write_instructions(folder, *, base=False):
+    if base:
+        (folder / 'LEIA-ME.txt').write_text(
+            f'Metal Max 4 - PT-BR v{PUBLIC_VERSION} | Jogo base\n\n'
+            f'Abra {base_setup.GAME} no Azahar em um perfil sem Update 1.1 e DLC do Metal Max 4.\n'
+            'Se você escolheu instalar o Azahar com o jogo, use o atalho Metal Max 4 - PT-BR (Base).\n'
+            'Os saves desse perfil portátil ficam na pasta user ao lado de azahar.exe, dentro de Azahar.\n',
+            encoding='utf-8')
+        return
     loads = 'A tradução do Update e da DLC está em user/load/mods. Copie essas duas pastas de Title ID para load/mods na pasta de dados do Azahar da plataforma, mantendo romfs, exefs e romfs_ext. Preserve seus mods existentes e confira conflitos.\n'
     (folder / 'LEIA-ME.txt').write_text(
         f'Metal Max 4 - PT-BR v{PUBLIC_VERSION}\n\n'
@@ -212,7 +254,7 @@ def write_instructions(folder):
         encoding='utf-8')
 
 
-def install(package_dir, files, destination, *, full=False, resume=False, desktop=None, emit=noop,
+def install(package_dir, files, destination, *, base=False, full=False, resume=False, desktop=None, emit=noop,
             progress=noop, cancelled=lambda: False):
     def check():
         if cancelled():
@@ -223,14 +265,22 @@ def install(package_dir, files, destination, *, full=False, resume=False, deskto
     manifest, data = read_package(package_dir)
     if resume:
         emit('Verificando o jogo traduzido já gerado...')
-        pending = check_output(destination, manifest, check, lambda n: progress(n, manifest['bcci_ptbr']['bytes']))
-        update_code_layers(pending, data, manifest['camadas'][CODE_LAYER], check, emit)
+        if base:
+            verify_base(destination, check, progress)
+        else:
+            pending = check_output(destination, manifest, check, lambda n: progress(n, manifest['bcci_ptbr']['bytes']))
+            update_code_layers(pending, data, manifest['camadas'][CODE_LAYER], check, emit)
     else:
         if destination.exists() or not destination.parent.is_dir():
             raise ValueError('Escolha uma pasta nova dentro de um local existente.')
-        if len(files) != 3:
-            raise ValueError('Selecione os três arquivos originais.')
-        build_game(package_dir, files, destination, manifest, data, check, emit, progress)
+        if base:
+            if len(files) != 1:
+                raise ValueError('Selecione somente a ROM japonesa para o jogo base.')
+            build_base(package_dir, files[0], destination, manifest, check, emit, progress)
+        else:
+            if len(files) != 3:
+                raise ValueError('Selecione os três arquivos originais.')
+            build_game(package_dir, files, destination, manifest, data, check, emit, progress)
     if not full:
         return destination, None, None
     check()
@@ -249,5 +299,9 @@ def install(package_dir, files, destination, *, full=False, resume=False, deskto
     icon = destination / ICON
     if not icon.is_file():
         icon.write_bytes((ASSETS / 'tanque.ico').read_bytes())
-    shortcut = write_shortcut(desktop if desktop is not None else desktop_path(), executable, destination / GAME, icon)
+    desktop = desktop if desktop is not None else desktop_path()
+    if base:
+        shortcut = write_shortcut(desktop, executable, destination / base_setup.GAME, icon, name=base_setup.LINK)
+    else:
+        shortcut = write_shortcut(desktop, executable, destination / GAME, icon)
     return destination, executable, shortcut

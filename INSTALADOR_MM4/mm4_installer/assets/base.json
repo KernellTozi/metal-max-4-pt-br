@@ -1,0 +1,36 @@
+{
+  "origem": {
+    "nome": "Metal Max 4 - Gekkou no Diva (Japan).3ds",
+    "bytes": 1073741824,
+    "sha256": "c815bff9d8a41bde58bd98a08c698ea0d7a573c06a59c0d8af1144b8ad5b697f",
+    "crc32": "d03f883c"
+  },
+  "saida": {
+    "nome": "MetalMax4_PTBR_BASE.3ds",
+    "bytes": 1073741824,
+    "sha256": "0858dc448c2a71968a1903a05b53f0a59664eacebc9b1855dbb84735683f395c",
+    "crc32": "c3451b31"
+  },
+  "ajustes_r32": [
+    {
+      "offset": 16832,
+      "antes": "6e2f0196eabf1b2ab8653638d8126bcd5b29ee634589fa9d0cbee95dff32bbd9",
+      "depois": "5f978d52b33d98adef4deff37efb7b55376e0dd28f0e8b113fed2481ffa4ccbd"
+    },
+    {
+      "offset": 28128,
+      "antes": "2fd2a63c43472b475f4f142673731a2e1f934f44d0b2e5ef240e860e60c95ad6",
+      "depois": "eb140e6a1d76a8c2a75cdff1430e5e2802c867f3df24743a9770c04b24352fe0"
+    },
+    {
+      "offset": 91548,
+      "antes": "3cff2fe1",
+      "depois": "4fd908eb"
+    },
+    {
+      "offset": 2411232,
+      "antes": "00000000000000000000000000000000",
+      "depois": "18809de500412de93cff2fe10081bde8"
+    }
+  ]
+}

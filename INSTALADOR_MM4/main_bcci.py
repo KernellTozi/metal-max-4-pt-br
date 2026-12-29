@@ -15,10 +15,14 @@ def diagnose_interface(package, args):
     root = new_root()
     try:
         app = BCCIWindow(root, package)
+        if args.edicao is not None:
+            app.edition.set(args.edicao)
+        if args.modo is not None:
+            app.mode.set(args.modo)
         if args.saida is not None:
             app.destination.set(str(args.saida))
         original = (args.rom, args.update, args.dlc)
-        for i, path in enumerate(original):
+        for i, path in enumerate(original[:app.input_count()]):
             if path is not None:
                 app.select_file(i, path)
         deadline = monotonic() + 60
@@ -29,6 +33,8 @@ def diagnose_interface(package, args):
         return {
             'tamanho': [root.winfo_width(), root.winfo_height()],
             'modo_padrao': app.mode.get(),
+            'edicao': app.edition.get(),
+            'campos_visiveis': [bool(field.winfo_ismapped()) for field in app.fields],
             'botao_visivel': bool(app.go.winfo_viewable()),
             'botao_habilitado': not app.go.instate(['disabled']),
             'validacao': app.validation,
@@ -43,6 +49,7 @@ def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument('--diagnostico', choices=('interface', 'instalar', 'retomar'))
     parser.add_argument('--modo', choices=('bundle', 'full'))
+    parser.add_argument('--edicao', choices=('base', 'completa'))
     for name in ('rom', 'update', 'dlc', 'saida', 'relatorio', 'desktop', 'pacotes'):
         parser.add_argument('--' + name, type=Path)
     args = parser.parse_args()
@@ -58,12 +65,13 @@ def main():
                 report.update(diagnose_interface(package, args))
             else:
                 resume = args.diagnostico == 'retomar'
-                source = (args.rom, args.update, args.dlc)
+                base = args.edicao == 'base'
+                source = (args.rom,) if base else (args.rom, args.update, args.dlc)
                 if not args.saida or (not resume and not all(source)):
-                    raise ValueError('Informe o destino e, para uma nova instalação, os três originais.')
+                    raise ValueError('Informe o destino e os arquivos exigidos pela edição selecionada.')
                 steps = report['etapas'] = []
                 full = args.modo == 'full' if args.modo else resume
-                result = install(package, source, args.saida, full=full,
+                result = install(package, source, args.saida, full=full, base=base,
                                  resume=resume, desktop=args.desktop, emit=steps.append)
                 report['saida'], report['azahar'], report['atalho'] = (str(p) if p else None for p in result)
         except (ValueError, OSError, Cancelled) as exc:

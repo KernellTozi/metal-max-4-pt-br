@@ -9,6 +9,7 @@ import tkinter as tk
 from tkinter import filedialog, font, messagebox, ttk
 import webbrowser
 
+from . import base_setup
 from .bcci_setup import (
     ASSETS, EXTENSIONS, GAME, LABELS, PUBLIC_VERSION, Cancelled, KnownDLC, install, read_package, validate_file,
 )
@@ -31,6 +32,13 @@ AZAHAR_INFO = (
     'continuidade ao trabalho iniciado pelo Citra.\n\n'
     'Por esses motivos, escolhemos o Azahar como emulador de referência para nossa tradução.\n\n'
     'Outros emuladores, como Citra e Lemon, não possuem compatibilidade garantida com o método utilizado neste projeto.'
+)
+FOLDER = 'Metal Max 4 PT-BR'
+REPOSITORY = 'https://github.com/KernellTozi/metal-max-4-pt-br'
+NEWS = (
+    'O modo Jogo base usa só a ROM japonesa e gera um cartucho .3ds em português.\n\n'
+    'A edição Completa continua disponível com Update 1.1 e DLC. Você pode baixar e configurar o Azahar nos dois modos.\n\n'
+    'O guia de aplicação manual e o BPS avulso do jogo base estão no repositório.'
 )
 DLC_INFO = (
     'Durante o desenvolvimento e os testes da tradução, identificamos problemas nesta versão da DLC, incluindo:\n\n'
@@ -64,10 +72,13 @@ class BCCIWindow:
         self.files = [tk.StringVar() for _ in LABELS]
         self.validation = [None] * 3
         self.tokens = [Event() for _ in LABELS]
-        self.destination = tk.StringVar(value=str(Path.home() / 'Metal Max 4 PT-BR'))
+        self.destination = tk.StringVar(value=str(Path.home() / base_setup.FOLDER))
+        self.edition = tk.StringVar(value='base')
+        self.task = tk.StringVar(value='new')
         self.mode = tk.StringVar(value='full')
         self.status = tk.StringVar(value='Selecione os arquivos originais para começar.')
         self.controls, self.messages, self.badges, self.errors = [], [], [], []
+        self.fields = []
         self.info_dlc = None
         self.family = 'Cabin' if 'Cabin' in font.families(root) else 'Segoe UI'
         try:
@@ -91,6 +102,10 @@ class BCCIWindow:
         style.map('Primary.TButton', background=[('disabled', '#DFE9F2'), ('active', BLUE), ('pressed', BLUE)],
                   foreground=[('disabled', MUTED)], bordercolor=[('focus', TEAL)])
         style.configure('Info.TButton', padding=(13, 8), font=(self.family, 11, 'bold'), foreground=BLUE)
+        style.configure('Choice.Toolbutton', padding=(10, 6), anchor='center',
+                        bordercolor=BORDER, lightcolor=WHITE, darkcolor=WHITE)
+        style.map('Choice.Toolbutton', background=[('selected', BLUE), ('active', '#EDF4FA')],
+                  foreground=[('selected', WHITE)], bordercolor=[('focus', TEAL)])
         style.configure('Horizontal.TProgressbar', background=TEAL, troughcolor='#DFE9F2')
         style.configure('TEntry', fieldbackground=WHITE)
         style.map('TEntry', fieldbackground=[('readonly', WHITE)])
@@ -108,6 +123,8 @@ class BCCIWindow:
         self.mascot = icon.zoom(2, 2)
         ttk.Button(header, text='Por que escolhemos o Azahar?', style='Info.TButton',
                    command=lambda: self.show_info('Por que escolhemos o Azahar?', AZAHAR_INFO, website=True)).pack(side='right')
+        ttk.Button(header, text='Novidades', style='Info.TButton',
+                   command=lambda: self.show_info('Novidades', NEWS, website=REPOSITORY)).pack(side='right', padx=(0, 7))
         tk.Label(header, image=self.mascot, bg=BG).pack(side='left', padx=(0, 9))
         self.label(header, 'Metal Max 4', 21, True, bg=BG).pack(anchor='w')
         self.label(header, f'Instalador da tradução PT-BR v{PUBLIC_VERSION}', 11, bg=BG).pack(anchor='w')
@@ -140,6 +157,13 @@ class BCCIWindow:
         self.canvas.bind('<Configure>', lambda event: self.canvas.itemconfigure(content_window, width=event.width))
         content.bind('<Configure>', lambda _: self.sync_scroll(content))
         self.canvas.bind_all('<MouseWheel>', lambda e: self.canvas.yview_scroll(-int(e.delta / 120), 'units'))
+        choices = tk.Frame(content, bg=WHITE, padx=12, pady=7, highlightbackground=BORDER, highlightthickness=1)
+        choices.pack(fill='x', pady=(0, 7))
+        self.choices(choices, 'Ação', self.task, (('new', 'Nova instalação'), ('resume', 'Atualizar ou retomar')))
+        self.choices(choices, 'Edição', self.edition, (('base', 'Jogo base'),
+                                                      ('completa', 'Completa · Update 1.1 e DLC')))
+        self.edition_description = self.label(choices, '', 9, fg=MUTED, wraplength=650)
+        self.edition_description.pack(fill='x', pady=(4, 0))
         fields = tk.Frame(content, bg=WHITE, padx=12, pady=7, highlightbackground=BORDER, highlightthickness=1)
         fields.pack(fill='x')
         for i, value in enumerate((*self.files, self.destination)):
@@ -147,14 +171,14 @@ class BCCIWindow:
 
         modes = tk.Frame(content, bg=WHITE, padx=12, pady=6, highlightbackground=BORDER, highlightthickness=1)
         modes.pack(fill='x', pady=(7, 0))
-        self.radio(modes, 'full', 'Instalação completa para Windows (recomendado)',
+        self.radio(modes, 'full', 'Instalar o jogo com Azahar',
                    'Baixa o Azahar oficial, configura a tradução e cria um atalho na área de trabalho.')
-        self.radio(modes, 'bundle', 'Gerar apenas o jogo traduzido (.bcci)',
-                   'Exige Azahar 2127.0 ou superior. Leve também a pasta de camadas do Update e da DLC. '
-                   'Consulte as instruções geradas para transferir a instalação para outra plataforma.')
+        self.output_option, self.output_description = self.radio(modes, 'bundle', '', '')
         self.destination.trace_add('write', lambda *_: self.refresh())
         self.mode.trace_add('write', lambda *_: self.refresh())
-        self.refresh()
+        self.edition.trace_add('write', self.change_edition)
+        self.task.trace_add('write', lambda *_: self.update_form())
+        self.update_form()
         root.after(50, self.poll)
         root.update_idletasks()
         left, top, right, bottom = work_area(root)
@@ -177,6 +201,7 @@ class BCCIWindow:
 
     def field(self, parent, index, value):
         section = tk.Frame(parent, bg=WHITE)
+        self.fields.append(section)
         section.pack(fill='x', pady=2)
         head = tk.Frame(section, bg=WHITE)
         head.pack(fill='x')
@@ -210,6 +235,52 @@ class BCCIWindow:
         text = self.label(parent, description, 9, fg=MUTED, wraplength=680)
         text.pack(fill='x', padx=(21, 0), pady=(0, 4))
         text.bind('<Configure>', lambda e: text.configure(wraplength=e.width-3))
+        return widget, text
+
+    def choices(self, parent, label, variable, options):
+        row = tk.Frame(parent, bg=WHITE)
+        row.pack(fill='x', pady=2)
+        self.label(row, label, 10, True, width=8).pack(side='left')
+        for value, title in options:
+            widget = ttk.Radiobutton(row, text=title, value=value, variable=variable, style='Choice.Toolbutton')
+            widget.pack(side='left', padx=(0, 5))
+            self.controls.append(widget)
+
+    def input_count(self):
+        return 1 if self.edition.get() == 'base' else len(LABELS)
+
+    def game_name(self):
+        return base_setup.GAME if self.edition.get() == 'base' else GAME
+
+    def default_folder(self):
+        return base_setup.FOLDER if self.edition.get() == 'base' else FOLDER
+
+    def change_edition(self, *_):
+        target = Path(self.destination.get())
+        if target.name in (FOLDER, base_setup.FOLDER):
+            self.destination.set(str(target.with_name(self.default_folder())))
+        self.update_form()
+
+    def update_form(self):
+        count = self.input_count() if self.task.get() == 'new' else 0
+        for i, field in enumerate(self.fields[:-1]):
+            if i < count:
+                field.pack(fill='x', pady=2, before=self.fields[-1])
+            else:
+                field.pack_forget()
+        base = self.edition.get() == 'base'
+        self.edition_description.configure(text=(
+            'Use somente a ROM japonesa. O resultado é um cartucho traduzido .3ds.' if base
+            else 'Use a ROM japonesa, o Update 1.1 e a DLC Archive para gerar o BCCI completo.'))
+        self.output_option.configure(text='Gerar apenas o jogo traduzido (.3ds)' if base
+                                     else 'Gerar apenas o jogo traduzido (.bcci)')
+        self.output_description.configure(text='Abra o cartucho no Azahar com um perfil limpo.' if base
+                                          else 'Use Azahar 2127.0 ou superior e preserve as camadas de tradução.')
+        if not self.running and not self.result and self.manifest:
+            self.status.set('Selecione a pasta onde esta edição já foi instalada.' if self.task.get() == 'resume'
+                            else 'Selecione a ROM japonesa original.' if base
+                            else 'Selecione a ROM, o Update 1.1 e a DLC Archive.')
+        self.refresh()
 
     def show_info(self, title, text, *, website=False):
         popup = tk.Toplevel(self.root)
@@ -220,7 +291,9 @@ class BCCIWindow:
         self.label(popup, title, 14, True).pack(fill='x', pady=(0, 8))
         self.label(popup, text, wraplength=490).pack(fill='both', expand=True)
         if website:
-            ttk.Button(popup, text='https://azahar-emu.org/', command=lambda: webbrowser.open('https://azahar-emu.org/')).pack(anchor='w', pady=7)
+            url = 'https://azahar-emu.org/' if website is True else website
+            label = 'Abrir repositório no GitHub' if url == REPOSITORY else url
+            ttk.Button(popup, text=label, command=lambda: webbrowser.open(url)).pack(anchor='w', pady=7)
         ttk.Button(popup, text='Fechar', command=popup.destroy).pack(anchor='e', pady=(8, 0))
         popup.bind('<Escape>', lambda _: popup.destroy())
 
@@ -229,8 +302,10 @@ class BCCIWindow:
             path = filedialog.askdirectory(parent=self.root, mustexist=True)
             if path:
                 folder = Path(path)
-                if not (folder / GAME).is_file():
-                    folder /= 'Metal Max 4 PT-BR'
+                if (folder / self.game_name()).is_file():
+                    self.task.set('resume')
+                elif self.task.get() == 'new':
+                    folder /= self.default_folder()
                 self.destination.set(str(folder))
         else:
             path = filedialog.askopenfilename(parent=self.root, filetypes=[
@@ -285,14 +360,12 @@ class BCCIWindow:
     def refresh(self):
         text = self.destination.get().strip()
         target = Path(text)
-        self.resume = bool(text and not self.result and (target / GAME).is_file())
-        ready = bool(self.manifest and text and (self.resume or
-                     (target.parent.is_dir() and not target.exists() and self.validation == ['valid'] * 3)))
-        # A selected, explicitly incompatible file always blocks a fresh install or a resume.
-        if any(state in ('checking', 'known', 'invalid') for state in self.validation):
-            ready = False
+        self.resume = self.task.get() == 'resume'
+        required = self.validation[:self.input_count()]
+        ready = bool(self.manifest and text and ((target / self.game_name()).is_file() if self.resume else
+                     target.parent.is_dir() and not target.exists() and all(state == 'valid' for state in required)))
         title = 'Concluir' if self.result else ('Atualizar ou retomar' if self.resume else
-                ('Instalar' if self.mode.get() == 'full' else 'Gerar BCCI'))
+                ('Instalar' if self.mode.get() == 'full' else 'Gerar jogo traduzido'))
         self.go.configure(text=title)
         self.go.state(['!disabled'] if not self.running and (ready or self.result) else ['disabled'])
 
@@ -310,11 +383,12 @@ class BCCIWindow:
         self.stop.pack(side='right', padx=(0, 7))
         self.stop.state(['!disabled'])
         self.refresh()
-        files = tuple(Path(v.get()) for v in self.files)
+        files = tuple(Path(v.get()) for v in self.files[:self.input_count()])
         target = Path(self.destination.get())
-        Thread(target=self.worker, args=(files, target, self.mode.get() == 'full', self.resume), daemon=True).start()
+        Thread(target=self.worker, args=(files, target, self.mode.get() == 'full', self.resume,
+                                        self.edition.get() == 'base'), daemon=True).start()
 
-    def worker(self, files, target, full, resume):
+    def worker(self, files, target, full, resume, base):
         previous = -1
 
         def emit(message):
@@ -330,7 +404,7 @@ class BCCIWindow:
                 previous = percent
 
         try:
-            result = install(self.package_dir, files, target, full=full, resume=resume,
+            result = install(self.package_dir, files, target, full=full, resume=resume, base=base,
                              emit=emit, progress=progress, cancelled=self.cancel.is_set)
         except (ValueError, OSError, Cancelled) as exc:
             self.events.put(('finished', (None, str(exc))))
@@ -376,10 +450,12 @@ class BCCIWindow:
                 self.open_emulator.pack(side='right', padx=(0, 7))
                 self.status.set('Instalação concluída!')
             else:
-                self.status.set('Jogo traduzido e camadas exportados. Consulte o guia na pasta de destino.')
+                self.status.set('Cartucho traduzido gerado. Consulte o guia na pasta de destino.'
+                                if self.edition.get() == 'base'
+                                else 'Jogo traduzido e camadas exportados. Consulte o guia na pasta de destino.')
         else:
             folder = Path(self.destination.get())
-            if (folder / GAME).is_file():
+            if (folder / self.game_name()).is_file():
                 error += ' O jogo foi preservado. Use Atualizar ou retomar para continuar.'
                 self.open_output.state(['!disabled'])
             self.status.set(error)
@@ -398,7 +474,7 @@ class BCCIWindow:
 
     def start_emulator(self):
         try:
-            launch(self.result[1], self.result[0] / GAME)
+            launch(self.result[1], self.result[0] / self.game_name())
         except OSError as exc:
             messagebox.showerror('Azahar', f'Não foi possível iniciar o Azahar.\n{exc}', parent=self.root)
 

@@ -76,10 +76,10 @@ def method(pointer, index, result, *types):
     return ct.WINFUNCTYPE(result, ct.c_void_p, *types)(table[index])
 
 
-def write_shortcut(desktop, executable, bundle, icon):
+def write_shortcut(desktop, executable, bundle, icon, *, name=LINK_NAME):
     if not desktop.is_dir():
         raise ValueError('A pasta da área de trabalho não está disponível.')
-    target = desktop / LINK_NAME
+    target = desktop / name
     ole = ct.OleDLL('ole32')
     ole.CoInitializeEx(None, 2)
     link, persist = ct.c_void_p(), ct.c_void_p()
@@ -105,7 +105,7 @@ def write_shortcut(desktop, executable, bundle, icon):
             method(link, slot, ct.HRESULT, wt.LPCWSTR)(link, value)
         method(link, 17, ct.HRESULT, wt.LPCWSTR, ct.c_int)(link, str(icon), 0)
         with TemporaryDirectory(dir=desktop, prefix='.mm4-atalho-') as temp:
-            stage = Path(temp) / LINK_NAME
+            stage = Path(temp) / name
             method(persist, 6, ct.HRESULT, wt.LPCWSTR, wt.BOOL)(persist, str(stage), False)
             stage.rename(target)
         return target
