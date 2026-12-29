@@ -11,7 +11,7 @@ import webbrowser
 
 from . import base_setup
 from .bcci_setup import (
-    ASSETS, EXTENSIONS, GAME, LABELS, PUBLIC_VERSION, Cancelled, KnownDLC, install, read_package, validate_file,
+    APP_ICON, ASSETS, EXTENSIONS, GAME, LABELS, PUBLIC_VERSION, Cancelled, KnownDLC, install, read_package, validate_file,
 )
 from .appearance import BG, BLUE, BORDER, ERROR, MUTED, NAVY, OK, TEAL, WARNING, WHITE, work_area
 from .windows import launch
@@ -89,7 +89,7 @@ class BCCIWindow:
 
         root.title('Metal Max 4 — Instalador PT-BR')
         root.configure(bg=BG)
-        root.iconbitmap(default=str(ASSETS / 'tanque.ico'))
+        root.iconbitmap(default=str(APP_ICON))
         root.protocol('WM_DELETE_WINDOW', self.close)
         style = ttk.Style(root)
         style.theme_use('clam')
@@ -102,10 +102,11 @@ class BCCIWindow:
         style.map('Primary.TButton', background=[('disabled', '#DFE9F2'), ('active', BLUE), ('pressed', BLUE)],
                   foreground=[('disabled', MUTED)], bordercolor=[('focus', TEAL)])
         style.configure('Info.TButton', padding=(13, 8), font=(self.family, 11, 'bold'), foreground=BLUE)
-        style.configure('Choice.Toolbutton', padding=(10, 6), anchor='center',
-                        bordercolor=BORDER, lightcolor=WHITE, darkcolor=WHITE)
-        style.map('Choice.Toolbutton', background=[('selected', BLUE), ('active', '#EDF4FA')],
-                  foreground=[('selected', WHITE)], bordercolor=[('focus', TEAL)])
+        style.configure('Choice.Toolbutton', padding=(12, 8), anchor='center',
+                        font=(self.family, 10, 'bold'), background='#F6F9FC', foreground=NAVY)
+        style.map('Choice.Toolbutton',
+                  background=[('disabled', '#F0F3F7'), ('selected', BLUE), ('active', '#E5EFF8')],
+                  foreground=[('disabled', MUTED), ('selected', WHITE)])
         style.configure('Horizontal.TProgressbar', background=TEAL, troughcolor='#DFE9F2')
         style.configure('TEntry', fieldbackground=WHITE)
         style.map('TEntry', fieldbackground=[('readonly', WHITE)])
@@ -159,9 +160,10 @@ class BCCIWindow:
         self.canvas.bind_all('<MouseWheel>', lambda e: self.canvas.yview_scroll(-int(e.delta / 120), 'units'))
         choices = tk.Frame(content, bg=WHITE, padx=12, pady=7, highlightbackground=BORDER, highlightthickness=1)
         choices.pack(fill='x', pady=(0, 7))
-        self.choices(choices, 'Ação', self.task, (('new', 'Nova instalação'), ('resume', 'Atualizar ou retomar')))
-        self.choices(choices, 'Edição', self.edition, (('base', 'Jogo base'),
-                                                      ('completa', 'Completa · Update 1.1 e DLC')))
+        self.choices(choices, 'Ação', 'Escolha se vai instalar do zero ou retomar uma instalação existente.',
+                     self.task, (('new', 'Nova instalação'), ('resume', 'Atualizar ou retomar')))
+        self.choices(choices, 'Edição', 'Escolha a edição de acordo com os arquivos que você tem.',
+                     self.edition, (('base', 'Jogo base'), ('completa', 'Completa · Update 1.1 e DLC')))
         self.edition_description = self.label(choices, '', 9, fg=MUTED, wraplength=650)
         self.edition_description.pack(fill='x', pady=(4, 0))
         fields = tk.Frame(content, bg=WHITE, padx=12, pady=7, highlightbackground=BORDER, highlightthickness=1)
@@ -237,13 +239,20 @@ class BCCIWindow:
         text.bind('<Configure>', lambda e: text.configure(wraplength=e.width-3))
         return widget, text
 
-    def choices(self, parent, label, variable, options):
-        row = tk.Frame(parent, bg=WHITE)
-        row.pack(fill='x', pady=2)
-        self.label(row, label, 10, True, width=8).pack(side='left')
-        for value, title in options:
-            widget = ttk.Radiobutton(row, text=title, value=value, variable=variable, style='Choice.Toolbutton')
-            widget.pack(side='left', padx=(0, 5))
+    def choices(self, parent, title, hint, variable, options):
+        group = tk.Frame(parent, bg=WHITE)
+        group.pack(fill='x', pady=(3, 8))
+        self.label(group, title, 10, True).pack(anchor='w')
+        self.label(group, hint, 9, fg=MUTED).pack(anchor='w', pady=(1, 5))
+        row = tk.Frame(group, bg=WHITE, name='opcoes')
+        row.pack(fill='x')
+        for index, (value, label) in enumerate(options):
+            row.columnconfigure(index, weight=1, uniform='choice')
+            # A moldura fica visível também nas opções desmarcadas.
+            border = tk.Frame(row, bg='#6A829D', padx=1, pady=1)
+            border.grid(row=0, column=index, sticky='ew', padx=(0, 7) if index == 0 else 0)
+            widget = ttk.Radiobutton(border, text=label, value=value, variable=variable, style='Choice.Toolbutton')
+            widget.pack(fill='both', expand=True)
             self.controls.append(widget)
 
     def input_count(self):

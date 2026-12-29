@@ -24,6 +24,7 @@ CODE_SHA256_V1 = '2d85b2ad9342a320d9759664f76d56896dae66059cd966098c205102c3309b
 GAME = 'Metal Max 4 PT-BR.bcci'
 ICON = 'Metal Max 4.ico'
 ASSETS = Path(__file__).with_name('assets')
+APP_ICON = ASSETS / 'metal_max_4.ico'
 SIZES = (1073741824, 3160320, 41312960)
 LABELS = ('ROM japonesa original', 'Update 1.1', 'DLC japonesa')
 EXTENSIONS = (('.3ds', '.cci'), ('.cia',), ('.cia',))
@@ -157,7 +158,7 @@ def prepare_delivery(stage, package_dir, rom, *, base=False):
     try:
         icon = rom_icon(rom)
     except (OSError, ValueError):
-        icon = (ASSETS / 'tanque.ico').read_bytes()
+        icon = APP_ICON.read_bytes()
     (stage / ICON).write_bytes(icon)
     write_instructions(stage, base=base)
     if (notices := package_dir / 'licencas').is_dir():
@@ -298,7 +299,7 @@ def install(package_dir, files, destination, *, base=False, full=False, resume=F
     emit('Criando o atalho...')
     icon = destination / ICON
     if not icon.is_file():
-        icon.write_bytes((ASSETS / 'tanque.ico').read_bytes())
+        icon.write_bytes(APP_ICON.read_bytes())
     desktop = desktop if desktop is not None else desktop_path()
     if base:
         shortcut = write_shortcut(desktop, executable, destination / base_setup.GAME, icon, name=base_setup.LINK)

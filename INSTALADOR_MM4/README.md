@@ -4,6 +4,8 @@ O executável público é compilado com `build_bcci.ps1`. A interface está em `
 
 O mesmo executável oferece **Jogo base** e **Completa**. A edição Base usa só a ROM japonesa e gera um cartucho `.3ds`. `base_setup.py` lê apenas as operações do cartucho no BPS BCCI e aplica os ajustes BASE de `mm4_installer/assets/base.json`. O SHA-256 da saída corresponde ao BPS manual avulso. A edição Completa mantém o BCCI e suas camadas. Cada edição tem sua própria pasta de destino e atalho, e ambas oferecem instalação opcional do Azahar.
 
+O executável e a janela usam `mm4_installer/assets/metal_max_4.ico`, extraído do ícone SMDH do cartucho japonês de referência. O arquivo ICO conserva as imagens originais de 24 e 48 pixels.
+
 Para conferir a edição Base pelo executável, use `--diagnostico instalar --edicao base --modo bundle --rom CARTUCHO.3ds --saida PASTA_NOVA --relatorio VALIDACAO.json`. A edição Completa usa `--edicao completa` e recebe também `--update` e `--dlc`.
 
 Para compilar no Windows x64, instale as versões de `requirements-build.txt` no ambiente de desenvolvimento e execute `./build_bcci.ps1` a partir de `INSTALADOR_MM4`. O build incorpora os dois arquivos aprovados de tradução e as licenças de `FINAL/03_PATCH_TRADUCAO`. O resultado é `dist/Instalador_MetalMax4_PTBR_BCCI.exe`. ROMs, Updates, DLCs e o emulador ficam fora do executável.

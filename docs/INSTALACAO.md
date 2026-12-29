@@ -38,4 +38,4 @@ O BCCI contém o cartucho traduzido e os dois CIAs japoneses intactos. O Azahar 
 
 No modo completo, mantenha a pasta de instalação no mesmo local para preservar o atalho e os saves, gravados em `user` ao lado do executável portátil dentro de `Azahar`. Os arquivos do emulador são obtidos por HTTPS apenas quando solicitados. Use Windows 10 ou 11 x64 e drivers gráficos compatíveis com o Azahar.
 
-O código em `INSTALADOR_MM4` é GPL-3.0-only. A pasta `licencas` acompanha a saída. O ícone do atalho é extraído localmente do cartucho fornecido, com o ícone de tanque do projeto como alternativa.
+O código em `INSTALADOR_MM4` é GPL-3.0-only. A pasta `licencas` acompanha a saída. O executável usa o ícone original do Metal Max 4 no Nintendo 3DS. O atalho usa o ícone extraído do cartucho escolhido, ou o mesmo ícone original quando a extração falhar.
